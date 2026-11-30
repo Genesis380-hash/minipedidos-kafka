@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -12,6 +11,14 @@
     <header>
         <h1>Administración de Kafka</h1>
         <p>Panel de administración de MiniPedidos V2</p>
+
+        <div id="sesion">
+            <p>Usuario: <strong id="usuario-actual">Cargando...</strong></p>
+            <p>Rol: <strong id="rol-actual">Cargando...</strong></p>
+            <button type="button" id="btn-cerrar-sesion">
+                Cerrar sesión
+            </button>
+        </div>
     </header>
 
     <main>
@@ -26,12 +33,12 @@
                     <option value="consultar">Consultar particiones y réplicas</option>
                     <option value="crear">Crear tópico</option>
                     <option value="configuracion">Consultar configuraciones</option>
-                    <option value="retencion">Modificar retención (no disponible)</option>
+                    <option value="retencion">Modificar retención</option>
                 </select>
 
                 <label for="topico">Nombre del tópico:</label>
                 <input type="text" id="topico" name="topico"
-                       placeholder="Ej: pedidos-creados">
+                       placeholder="Ej: pedidos-seguridad-prueba">
 
                 <label for="particiones">Particiones:</label>
                 <input type="number" id="particiones" name="particiones"
@@ -41,10 +48,9 @@
                 <input type="number" id="replicas" name="replicas"
                        min="1" max="1" value="1">
 
-                <label for="token-admin">Token administrativo:</label>
-                <input type="password" id="token-admin"
-                       name="token-admin"
-                       placeholder="Ingresa el token administrativo">
+                <label for="dias-retencion">Retención en días:</label>
+                <input type="number" id="dias-retencion"
+                       name="dias-retencion" min="1" max="30" value="3">
 
                 <button type="submit" id="btn-ejecutar" disabled>
                     Ejecutar operación

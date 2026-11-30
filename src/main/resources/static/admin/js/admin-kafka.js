@@ -1,39 +1,61 @@
-
-// VERSION NUEVA PANEL KAFKA
-const API = "/api/admin/kafka";
+﻿const API = "/api/admin/kafka";
 
 const formulario = document.getElementById("form-administracion");
 const operacion = document.getElementById("operacion");
 const topico = document.getElementById("topico");
 const particiones = document.getElementById("particiones");
 const replicas = document.getElementById("replicas");
-const token = document.getElementById("token-admin");
+const diasRetencion = document.getElementById("dias-retencion");
 const boton = document.getElementById("btn-ejecutar");
 const resultados = document.getElementById("resultados");
 
-const operacionesDisponibles = [
-    "listar",
-    "consultar",
-    "crear",
-    "configuracion"
-];
+const usuarioActual = document.getElementById("usuario-actual");
+const rolActual = document.getElementById("rol-actual");
+const botonCerrarSesion = document.getElementById("btn-cerrar-sesion");
+
+let csrf = null;
+
+async function cargarCSRF() {
+    const respuesta = await fetch("/admin/csrf", {
+        credentials: "same-origin",
+        cache: "no-store"
+    });
+
+    if (!respuesta.ok) {
+        throw new Error("No se pudo obtener el token CSRF.");
+    }
+
+    csrf = await respuesta.json();
+}
+
+async function cargarUsuario() {
+    const respuesta = await fetch("/admin/usuario", {
+        credentials: "same-origin"
+    });
+
+    if (!respuesta.ok) {
+        throw new Error("No se pudo obtener la información del usuario.");
+    }
+
+    const datos = await respuesta.json();
+
+    usuarioActual.textContent = datos.username;
+    rolActual.textContent = datos.roles.join(", ");
+}
 
 function actualizarFormulario() {
     const seleccion = operacion.value;
-    const disponible = operacionesDisponibles.includes(seleccion);
 
     topico.disabled = seleccion === "listar";
     particiones.disabled = seleccion !== "crear";
     replicas.disabled = seleccion !== "crear";
-    token.disabled = seleccion !== "crear";
+    diasRetencion.disabled = seleccion !== "retencion";
 
-    boton.disabled =
-        !disponible ||
-        (seleccion === "crear" && !token.value.trim());
+    boton.disabled = !csrf;
 
     if (seleccion === "retencion") {
         resultados.textContent =
-            "Modificar retención todavía no está implementado.";
+            "Ingresa el tópico y la retención deseada entre 1 y 30 días.";
     }
 }
 
@@ -42,11 +64,11 @@ function mostrarConfiguracion(datos, nombre) {
     const retencionBytes = datos["retention.bytes"];
     const duracionSegmento = Number(datos["segment.ms"]);
 
-    const diasRetencion = retencionMs < 0
+    const dias = retencionMs < 0
         ? "Sin límite"
         : `${retencionMs / 86400000} días`;
 
-    const tamanoRetencion = retencionBytes === "-1"
+    const tamano = retencionBytes === "-1"
         ? "Sin límite"
         : `${retencionBytes} bytes`;
 
@@ -57,11 +79,31 @@ function mostrarConfiguracion(datos, nombre) {
     resultados.textContent =
         `CONFIGURACIÓN DEL TÓPICO: ${nombre}\n\n` +
         `Política de limpieza: ${datos["cleanup.policy"] ?? "No disponible"}\n` +
-        `Retención: ${diasRetencion}\n` +
+        `Retención: ${dias}\n` +
         `Retención en milisegundos: ${retencionMs}\n` +
-        `Retención por tamaño: ${tamanoRetencion}\n` +
+        `Retención por tamaño: ${tamano}\n` +
         `Réplicas mínimas sincronizadas: ${datos["min.insync.replicas"] ?? "No disponible"}\n` +
         `Duración del segmento: ${segmento}`;
+}
+
+async function leerRespuesta(respuesta) {
+    const texto = await respuesta.text();
+
+    let datos = {};
+    try {
+        datos = texto ? JSON.parse(texto) : {};
+    } catch {
+        datos = { mensaje: texto };
+    }
+
+    if (!respuesta.ok) {
+        throw new Error(
+            datos.error || datos.message || datos.mensaje ||
+            `Error HTTP: ${respuesta.status}`
+        );
+    }
+
+    return datos;
 }
 
 formulario.addEventListener("submit", async (evento) => {
@@ -70,60 +112,48 @@ formulario.addEventListener("submit", async (evento) => {
     const seleccion = operacion.value;
     const nombre = topico.value.trim();
 
-    if (!operacionesDisponibles.includes(seleccion)) {
-        resultados.textContent =
-            "Esta operación todavía no está disponible.";
-        return;
-    }
-
     if (seleccion !== "listar" && !nombre) {
-        resultados.textContent =
-            "Debes ingresar el nombre del tópico.";
+        resultados.textContent = "Debes ingresar el nombre del tópico.";
         return;
     }
 
     let ruta = "";
-
     const opciones = {
         method: "GET",
+        credentials: "same-origin",
         headers: {}
     };
 
     if (seleccion === "listar") {
         ruta = "/topicos";
-    }
-
-    if (seleccion === "consultar") {
+    } else if (seleccion === "consultar") {
         ruta = `/topicos/${encodeURIComponent(nombre)}`;
-    }
-
-    if (seleccion === "configuracion") {
+    } else if (seleccion === "configuracion") {
         ruta = `/topicos/${encodeURIComponent(nombre)}/configuracion`;
-    }
-
-    if (seleccion === "crear") {
-        const tokenAdmin = token.value.trim();
-
-        if (!tokenAdmin) {
-            resultados.textContent =
-                "Debes ingresar el token administrativo.";
-            return;
-        }
-
+    } else if (seleccion === "crear") {
         ruta = "/topicos";
-
         opciones.method = "POST";
-
-        opciones.headers = {
-            "Content-Type": "application/json",
-            "X-Admin-Token": tokenAdmin
-        };
-
+        opciones.headers["Content-Type"] = "application/json";
+        opciones.headers[csrf.headerName] = csrf.token;
         opciones.body = JSON.stringify({
-            nombre: nombre,
+            nombre,
             particiones: Number(particiones.value),
             replicas: Number(replicas.value)
         });
+    } else if (seleccion === "retencion") {
+        const dias = Number(diasRetencion.value);
+
+        if (!Number.isInteger(dias) || dias < 1 || dias > 30) {
+            resultados.textContent =
+                "La retención debe ser un número entre 1 y 30 días.";
+            return;
+        }
+
+        ruta = `/topicos/${encodeURIComponent(nombre)}/retencion`;
+        opciones.method = "PUT";
+        opciones.headers["Content-Type"] = "application/json";
+        opciones.headers[csrf.headerName] = csrf.token;
+        opciones.body = JSON.stringify({ dias });
     }
 
     boton.disabled = true;
@@ -131,21 +161,13 @@ formulario.addEventListener("submit", async (evento) => {
 
     try {
         const respuesta = await fetch(`${API}${ruta}`, opciones);
-        const datos = await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(
-                datos.error || `Error HTTP: ${respuesta.status}`
-            );
-        }
+        const datos = await leerRespuesta(respuesta);
 
         if (seleccion === "configuracion") {
             mostrarConfiguracion(datos, nombre);
         } else {
-            resultados.textContent =
-                JSON.stringify(datos, null, 2);
+            resultados.textContent = JSON.stringify(datos, null, 2);
         }
-
     } catch (error) {
         resultados.textContent =
             `No se pudo realizar la operación: ${error.message}`;
@@ -154,7 +176,44 @@ formulario.addEventListener("submit", async (evento) => {
     }
 });
 
-operacion.addEventListener("change", actualizarFormulario);
-token.addEventListener("input", actualizarFormulario);
+botonCerrarSesion.addEventListener("click", async () => {
+    try {
+        if (!csrf) {
+            await cargarCSRF();
+        }
 
-actualizarFormulario();
+        const respuesta = await fetch("/logout", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+                [csrf.headerName]: csrf.token
+            }
+        });
+
+        if (respuesta.redirected) {
+            window.location.href = respuesta.url;
+        } else if (respuesta.ok) {
+            window.location.href = "/login?logout";
+        } else {
+            resultados.textContent = "No se pudo cerrar la sesión.";
+        }
+    } catch (error) {
+        resultados.textContent =
+            `Error al cerrar sesión: ${error.message}`;
+    }
+});
+
+operacion.addEventListener("change", actualizarFormulario);
+
+async function iniciarPanel() {
+    try {
+        await cargarCSRF();
+        await cargarUsuario();
+        actualizarFormulario();
+    } catch (error) {
+        resultados.textContent = error.message;
+        boton.disabled = true;
+    }
+}
+
+iniciarPanel();

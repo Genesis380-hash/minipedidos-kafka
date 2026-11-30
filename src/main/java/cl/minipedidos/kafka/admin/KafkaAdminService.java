@@ -1,3 +1,4 @@
+
 package cl.minipedidos.kafka.admin;
 
 import org.apache.kafka.clients.admin.AdminClient;
@@ -6,6 +7,7 @@ import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.clients.admin.Config;
 import org.apache.kafka.clients.admin.ConfigEntry;
+import org.apache.kafka.clients.admin.AlterConfigOp;
 
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.TopicPartitionInfo;
@@ -169,6 +171,54 @@ public class KafkaAdminService {
             resultado.put("retencionMs",
                     Long.parseLong(RETENCION_INICIAL));
             resultado.put("mensaje", "Topico creado correctamente.");
+
+            return resultado;
+        }
+    }
+
+    // 5. Modificar retención del tópico de pruebas.
+    public Map<String, Object> modificarRetencion(
+            String nombre,
+            int dias) throws Exception {
+
+        if (!"pedidos-seguridad-prueba".equals(nombre)) {
+            throw new IllegalArgumentException(
+                    "Por seguridad, esta operación solo permite modificar pedidos-seguridad-prueba.");
+        }
+
+        if (dias < 1 || dias > 30) {
+            throw new IllegalArgumentException(
+                    "La retención debe estar entre 1 y 30 días.");
+        }
+
+        long retencionMs = TimeUnit.DAYS.toMillis(dias);
+
+        ConfigResource recurso = new ConfigResource(
+                ConfigResource.Type.TOPIC, nombre);
+
+        List<AlterConfigOp> operaciones = List.of(
+                new AlterConfigOp(
+                        new ConfigEntry("retention.ms",
+                                Long.toString(retencionMs)),
+                        AlterConfigOp.OpType.SET),
+                new AlterConfigOp(
+                        new ConfigEntry("cleanup.policy", "delete"),
+                        AlterConfigOp.OpType.SET)
+        );
+
+        try (AdminClient admin = AdminClient.create(propiedades)) {
+
+            admin.incrementalAlterConfigs(
+                    Map.of(recurso, operaciones))
+                    .all()
+                    .get(10, TimeUnit.SECONDS);
+
+            Map<String, Object> resultado = new HashMap<>();
+            resultado.put("nombre", nombre);
+            resultado.put("dias", dias);
+            resultado.put("retencionMs", retencionMs);
+            resultado.put("cleanup.policy", "delete");
+            resultado.put("mensaje", "Retención modificada correctamente.");
 
             return resultado;
         }
