@@ -18,14 +18,22 @@ public class SecurityConfig {
 
         http
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(
+                    "/admin/css/**",
+                    "/admin/js/**",
+                    "/admin/csrf"
+                ).permitAll()
                 .requestMatchers("/api/admin/kafka/**").hasRole("ADMIN")
                 .requestMatchers("/admin/**").authenticated()
                 .anyRequest().permitAll()
             )
-            .formLogin(form -> form.permitAll())
+            .formLogin(form -> form
+                .defaultSuccessUrl("/admin/index.html", true)
+                .permitAll()
+            )
             .logout(logout -> logout
                 .logoutUrl("/logout")
-                .logoutSuccessUrl("/login?logout")
+                .logoutSuccessUrl("/login")
                 .permitAll()
             );
 

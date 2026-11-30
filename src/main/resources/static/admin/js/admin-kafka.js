@@ -1,4 +1,4 @@
-﻿const API = "/api/admin/kafka";
+const API = "/api/admin/kafka";
 
 const formulario = document.getElementById("form-administracion");
 const operacion = document.getElementById("operacion");
@@ -34,7 +34,7 @@ async function cargarUsuario() {
     });
 
     if (!respuesta.ok) {
-        throw new Error("No se pudo obtener la información del usuario.");
+        throw new Error("No se pudo obtener la informaciÃƒÂ³n del usuario.");
     }
 
     const datos = await respuesta.json();
@@ -52,11 +52,6 @@ function actualizarFormulario() {
     diasRetencion.disabled = seleccion !== "retencion";
 
     boton.disabled = !csrf;
-
-    if (seleccion === "retencion") {
-        resultados.textContent =
-            "Ingresa el tópico y la retención deseada entre 1 y 30 días.";
-    }
 }
 
 function mostrarConfiguracion(datos, nombre) {
@@ -65,25 +60,25 @@ function mostrarConfiguracion(datos, nombre) {
     const duracionSegmento = Number(datos["segment.ms"]);
 
     const dias = retencionMs < 0
-        ? "Sin límite"
-        : `${retencionMs / 86400000} días`;
+        ? "Sin limite"
+        : (retencionMs / 86400000) + " dias";
 
     const tamano = retencionBytes === "-1"
-        ? "Sin límite"
-        : `${retencionBytes} bytes`;
+        ? "Sin limite"
+        : retencionBytes + " bytes";
 
     const segmento = Number.isFinite(duracionSegmento)
-        ? `${duracionSegmento / 86400000} días`
+        ? (duracionSegmento / 86400000) + " dias"
         : "No disponible";
 
     resultados.textContent =
-        `CONFIGURACIÓN DEL TÓPICO: ${nombre}\n\n` +
-        `Política de limpieza: ${datos["cleanup.policy"] ?? "No disponible"}\n` +
-        `Retención: ${dias}\n` +
-        `Retención en milisegundos: ${retencionMs}\n` +
-        `Retención por tamaño: ${tamano}\n` +
-        `Réplicas mínimas sincronizadas: ${datos["min.insync.replicas"] ?? "No disponible"}\n` +
-        `Duración del segmento: ${segmento}`;
+        "CONFIGURACION DEL TOPICO: " + nombre + "\n\n" +
+        "Politica de limpieza: " + (datos["cleanup.policy"] ?? "No disponible") + "\n" +
+        "Retencion: " + dias + "\n" +
+        "Retencion en milisegundos: " + retencionMs + "\n" +
+        "Retencion por tamano: " + tamano + "\n" +
+        "Replicas minimas sincronizadas: " + (datos["min.insync.replicas"] ?? "No disponible") + "\n" +
+        "Duracion del segmento: " + segmento;
 }
 
 async function leerRespuesta(respuesta) {
@@ -113,7 +108,7 @@ formulario.addEventListener("submit", async (evento) => {
     const nombre = topico.value.trim();
 
     if (seleccion !== "listar" && !nombre) {
-        resultados.textContent = "Debes ingresar el nombre del tópico.";
+        resultados.textContent = "Debes ingresar el nombre del topico.";
         return;
     }
 
@@ -127,16 +122,16 @@ formulario.addEventListener("submit", async (evento) => {
     if (seleccion === "listar") {
         ruta = "/topicos";
     } else if (seleccion === "consultar") {
-        ruta = `/topicos/${encodeURIComponent(nombre)}`;
+        ruta = "/topicos/" + encodeURIComponent(nombre);
     } else if (seleccion === "configuracion") {
-        ruta = `/topicos/${encodeURIComponent(nombre)}/configuracion`;
+        ruta = "/topicos/" + encodeURIComponent(nombre) + "/configuracion";
     } else if (seleccion === "crear") {
         ruta = "/topicos";
         opciones.method = "POST";
         opciones.headers["Content-Type"] = "application/json";
         opciones.headers[csrf.headerName] = csrf.token;
         opciones.body = JSON.stringify({
-            nombre,
+            nombre: nombre,
             particiones: Number(particiones.value),
             replicas: Number(replicas.value)
         });
@@ -144,34 +139,47 @@ formulario.addEventListener("submit", async (evento) => {
         const dias = Number(diasRetencion.value);
 
         if (!Number.isInteger(dias) || dias < 1 || dias > 30) {
-            resultados.textContent =
-                "La retención debe ser un número entre 1 y 30 días.";
+            resultados.textContent = "La retencion debe estar entre 1 y 30 dias.";
             return;
         }
 
-        ruta = `/topicos/${encodeURIComponent(nombre)}/retencion`;
+        ruta = "/topicos/" + encodeURIComponent(nombre) + "/retencion";
         opciones.method = "PUT";
         opciones.headers["Content-Type"] = "application/json";
         opciones.headers[csrf.headerName] = csrf.token;
-        opciones.body = JSON.stringify({ dias });
+        opciones.body = JSON.stringify({ dias: dias });
     }
 
     boton.disabled = true;
-    resultados.textContent = "Procesando operación...";
+    resultados.textContent = "Procesando operacion...";
 
     try {
-        const respuesta = await fetch(`${API}${ruta}`, opciones);
+        const respuesta = await fetch(API + ruta, opciones);
         const datos = await leerRespuesta(respuesta);
 
         if (seleccion === "configuracion") {
             mostrarConfiguracion(datos, nombre);
+        } else if (seleccion === "retencion") {
+            resultados.textContent =
+                "RETENCION MODIFICADA CORRECTAMENTE\n\n" +
+                "Topico: " + (datos.nombre || nombre) + "\n" +
+                "Retencion aplicada: " + datos.dias + " dias\n" +
+                "Retencion en milisegundos: " + datos.retencionMs + "\n" +
+                "Politica de limpieza: " + datos["cleanup.policy"] + "\n\n" +
+                "Puedes consultar la configuracion para verificar los cambios.";
         } else {
             resultados.textContent = JSON.stringify(datos, null, 2);
         }
     } catch (error) {
         resultados.textContent =
-            `No se pudo realizar la operación: ${error.message}`;
+            "No se pudo realizar la operacion: " + error.message;
     } finally {
+        formulario.reset();
+        topico.value = "";
+        particiones.value = "";
+        replicas.value = "";
+        diasRetencion.value = "";
+        operacion.value = "listar";
         actualizarFormulario();
     }
 });
@@ -193,17 +201,22 @@ botonCerrarSesion.addEventListener("click", async () => {
         if (respuesta.redirected) {
             window.location.href = respuesta.url;
         } else if (respuesta.ok) {
-            window.location.href = "/login?logout";
+            window.location.href = "/login";
         } else {
-            resultados.textContent = "No se pudo cerrar la sesión.";
+            resultados.textContent = "No se pudo cerrar la sesiÃƒÂ³n.";
         }
     } catch (error) {
         resultados.textContent =
-            `Error al cerrar sesión: ${error.message}`;
+            `Error al cerrar sesiÃƒÂ³n: ${error.message}`;
     }
 });
 
-operacion.addEventListener("change", actualizarFormulario);
+operacion.addEventListener("change", () => {
+    actualizarFormulario();
+    if (operacion.value === "retencion") {
+        resultados.textContent = "Ingresa el tÃ³pico y la retenciÃ³n deseada entre 1 y 30 dÃ­as.";
+    }
+});
 
 async function iniciarPanel() {
     try {
