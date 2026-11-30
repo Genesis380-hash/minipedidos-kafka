@@ -1,37 +1,159 @@
-
 package cl.minipedidos.kafka.controller;
 
 import cl.minipedidos.kafka.admin.KafkaAdminService;
+import org.apache.kafka.common.errors.TopicExistsException;
+import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 
 @RestController
 @RequestMapping("/api/admin/kafka")
-@CrossOrigin
 public class KafkaAdminController {
 
-    private final KafkaAdminService kafkaAdminService;
+    private final KafkaAdminService servicio;
+    private final String tokenAdministrativo;
 
-    public KafkaAdminController(KafkaAdminService kafkaAdminService) {
-        this.kafkaAdminService = kafkaAdminService;
+    public KafkaAdminController(
+            KafkaAdminService servicio,
+            @Value("${MINIPEDIDOS_ADMIN_TOKEN:}")
+            String tokenAdministrativo) {
+        this.servicio = servicio;
+        this.tokenAdministrativo = tokenAdministrativo;
     }
 
     @GetMapping("/topicos")
-    public List<String> listarTopicos() throws Exception {
-        return kafkaAdminService.listarTopicos();
+    public ResponseEntity<?> listarTopicos() {
+        try {
+            List<String> topicos = servicio.listarTopicos();
+            return ResponseEntity.ok(topicos);
+        } catch (Exception e) {
+            return errorServicio();
+        }
     }
 
     @GetMapping("/topicos/{nombre}")
-    public Map<String, Object> consultarTopico(
-            @PathVariable String nombre) throws Exception {
-        return kafkaAdminService.consultarTopico(nombre);
+    public ResponseEntity<?> consultarTopico(
+            @PathVariable String nombre) {
+        try {
+            return ResponseEntity.ok(servicio.consultarTopico(nombre));
+        } catch (Exception e) {
+            return manejarError(e);
+        }
     }
 
     @GetMapping("/topicos/{nombre}/configuracion")
-    public Map<String, String> consultarConfiguracion(
-            @PathVariable String nombre) throws Exception {
-        return kafkaAdminService.consultarConfiguracion(nombre);
+    public ResponseEntity<?> consultarConfiguracion(
+            @PathVariable String nombre) {
+        try {
+            Map<String, String> configuracion =
+                    servicio.consultarConfiguracion(nombre);
+            return ResponseEntity.ok(configuracion);
+        } catch (Exception e) {
+            return manejarError(e);
+        }
+    }
+
+    public record CrearTopicoSolicitud(
+            String nombre, Integer particiones, Integer replicas) {}
+
+    @PostMapping("/topicos")
+    public ResponseEntity<?> crearTopico(
+            @RequestHeader(value = "X-Admin-Token", required = false)
+            String tokenRecibido,
+            @RequestBody CrearTopicoSolicitud solicitud) {
+
+        if (tokenAdministrativo == null
+                || tokenAdministrativo.isBlank()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error",
+                            "La administracion no esta configurada."));
+        }
+
+        if (!tokenValido(tokenRecibido)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error",
+                            "Acceso administrativo no autorizado."));
+        }
+
+        if (solicitud == null
+                || solicitud.nombre() == null
+                || solicitud.particiones() == null
+                || solicitud.replicas() == null) {
+            return ResponseEntity.badRequest().body(Map.of("error",
+                    "Debe indicar nombre, particiones y replicas."));
+        }
+
+        if (solicitud.particiones() < 1
+                || solicitud.particiones() > 20) {
+            return ResponseEntity.badRequest().body(Map.of("error",
+                    "Las particiones deben estar entre 1 y 20."));
+        }
+
+        if (solicitud.replicas() != 1) {
+            return ResponseEntity.badRequest().body(Map.of("error",
+                    "El laboratorio utiliza replicacion 1."));
+        }
+
+        try {
+            Map<String, Object> resultado = servicio.crearTopico(
+                    solicitud.nombre(),
+                    solicitud.particiones(),
+                    solicitud.replicas().shortValue());
+
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(resultado);
+
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return manejarError(e);
+        }
+    }
+
+    private boolean tokenValido(String tokenRecibido) {
+        if (tokenRecibido == null) return false;
+
+        byte[] esperado = tokenAdministrativo.getBytes(
+                StandardCharsets.UTF_8);
+        byte[] recibido = tokenRecibido.getBytes(
+                StandardCharsets.UTF_8);
+
+        return MessageDigest.isEqual(esperado, recibido);
+    }
+
+    private ResponseEntity<?> manejarError(Exception e) {
+        Throwable causa = e;
+
+        while (causa instanceof ExecutionException
+                && causa.getCause() != null) {
+            causa = causa.getCause();
+        }
+
+        if (causa instanceof UnknownTopicOrPartitionException) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "El topico no existe."));
+        }
+
+        if (causa instanceof TopicExistsException) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "El topico ya existe."));
+        }
+
+        return errorServicio();
+    }
+
+    private ResponseEntity<?> errorServicio() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("error",
+                        "No fue posible completar la operacion en Kafka."));
     }
 }
