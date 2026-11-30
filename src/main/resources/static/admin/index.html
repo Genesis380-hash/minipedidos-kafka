@@ -1,0 +1,63 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administración Kafka - MiniPedidos</title>
+    <link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+
+    <header>
+        <h1>Administración de Kafka</h1>
+        <p>Panel de administración de MiniPedidos V2</p>
+    </header>
+
+    <main>
+        <section class="tarjeta">
+            <h2>Operaciones</h2>
+
+            <form id="form-administracion">
+
+                <label for="operacion">Seleccionar operación:</label>
+                <select id="operacion" name="operacion">
+                    <option value="listar">Listar tópicos</option>
+                    <option value="consultar">Consultar particiones y réplicas</option>
+                    <option value="crear">Crear tópico</option>
+                    <option value="configuracion">Consultar configuraciones</option>
+                    <option value="retencion">Modificar retención</option>
+                </select>
+
+                <label for="topico">Nombre del tópico:</label>
+                <input type="text" id="topico" name="topico"
+                       placeholder="Ej: pedidos-creados">
+
+                <label for="particiones">Particiones:</label>
+                <input type="number" id="particiones" name="particiones" min="1" value="3">
+
+                <label for="replicas">Réplicas:</label>
+                <input type="number" id="replicas" name="replicas" min="1" value="1">
+
+                <label for="retencion">Retención (milisegundos):</label>
+                <input type="number" id="retencion" name="retencion"
+                       placeholder="604800000">
+
+                <button type="submit" id="btn-ejecutar" disabled>
+                    Ejecutar operación
+                </button>
+
+            </form>
+        </section>
+
+        <section class="tarjeta">
+            <h2>Resultados</h2>
+            <div id="resultados">
+                <p>Los resultados aparecerán aquí.</p>
+            </div>
+        </section>
+    </main>
+
+    <script src="js/admin-kafka.js"></script>
+</body>
+</html>
